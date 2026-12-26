@@ -1,0 +1,5 @@
+question,most_1,most_2,most_3,most_7
+direction of all arrows,5,4,3,3
+"all direct effects, linear, hidden causes allowed",7,6,5,4
+total effect of each on yield,7,7,7,7
+direct effect of nitrogen on yield,–,–,–,1

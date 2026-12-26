@@ -1,0 +1,8 @@
+strategy,most,mean,worst,graphs
+"one factor each, random order",1,2.31,5,147
+"one factor each, batch",1,2.15,5,147
+"one factor each, one by one",1,1.77,4,147
+"two factors each, batch",2,1.69,4,147
+"two factors each, one by one",2,1.44,3,147
+"any number, batch",6,1.66,3,147
+"any number, one by one",6,1.4,3,147

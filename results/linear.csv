@@ -1,0 +1,5 @@
+plots,multi_experiments,single_experiments,multi_error,single_error
+280,4,7,0.13,0.25
+560,4,7,0.0889,0.164
+1120,4,7,0.0624,0.112
+2240,4,7,0.044,0.0794

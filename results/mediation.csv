@@ -1,0 +1,4 @@
+hidden_cause,truth,adjusted_mean,adjusted_sd,factorial_mean,factorial_sd
+0,0.3,0.303,0.163,0.297,0.125
+0.5,0.3,0.14,0.169,0.3,0.14
+1,0.3,-0.101,0.177,0.3,0.176
