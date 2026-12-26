@@ -233,3 +233,45 @@ def test_number_of_plots():
 def test_field_book():
     rows = D.field_book([(0, 2)], 8, ["n", "m", "w"], {"n": (0, 120)}, 0)
     assert len(rows) == 8 and {r["n"] for r in rows} == {0, 120} and {r["m"] for r in rows} == {"-"}
+
+
+def test_missing_measurements_do_not_turn_arrows_around():
+    """One NaN gave p = NaN, which counted as "no effect": all arrows were reversed."""
+    B = np.zeros((3, 3))
+    B[0, 1], B[1, 2] = 1.5, 1.2
+    rng = np.random.default_rng(0)
+    system, G = D.System(B), D.essential(B != 0)
+    tests = [((k,), system.run((k,), D.levels(1, 40, rng), rng)) for k in (0, 1)]
+    assert np.array_equal(D.orient(G, tests), B != 0)
+    tests[0][1][3, 1] = tests[1][1][5, 2] = np.nan
+    assert np.array_equal(D.orient(G, tests), B != 0)
+
+
+def test_leaving_out_a_value_equals_deleting_the_plot():
+    rng = np.random.default_rng(1)
+    X = D.System(np.triu(rng.normal(size=(4, 4)), 1)).run((0, 1), D.levels(2, 24, rng), rng)
+    gap = X.copy()
+    gap[7, 3] = np.nan
+    keep = np.arange(24) != 7
+    assert D.effect((0, 1), gap, 0, 3) == pytest.approx(D.effect((0, 1), X[keep], 0, 3))
+    assert D.effect((0, 1), gap, 0, 2) == pytest.approx(D.effect((0, 1), X, 0, 2))
+    gap[3:, 3] = np.nan
+    with pytest.raises(ValueError, match="too few plots"):
+        D.effect((0, 1), gap, 0, 3)
+    gap[0, 0] = np.nan
+    with pytest.raises(ValueError, match="settings"):
+        D.effect((0, 1), gap, 0, 2)
+
+
+def test_linear_system_with_gaps():
+    rng = np.random.default_rng(2)
+    B = np.zeros((3, 3))
+    B[0, 1], B[1, 2], B[0, 2] = 1.0, -0.8, 0.5
+    system = D.System(B, hidden={(1, 2): 1.0})
+    tests = []
+    for t in ((0,), (1,), (2,), (0, 1)):
+        X = system.run(t, D.levels(len(t), 8000, rng), rng)
+        free = [u for u in range(3) if u not in t]
+        X[np.ix_(rng.choice(8000, 1500, replace=False), free[:1])] = np.nan
+        tests.append((t, X))
+    assert np.allclose(D.fit_linear(tests, np.triu(np.ones((3, 3), bool), 1)), B, atol=0.1)
