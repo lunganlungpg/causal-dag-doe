@@ -75,16 +75,27 @@ def field_book(targets, plots: int, names, low_high=None, rng=None) -> list[dict
     return rows
 
 
+def _measured(X, target, y) -> np.ndarray:
+    """The plots in which y was measured. The settings of the manipulated factors are known."""
+    X = np.asarray(X, float)
+    if not np.isfinite(X[:, list(target)]).all():
+        raise ValueError("the settings of the manipulated factors must be complete")
+    return X[np.isfinite(X[:, y])]
+
+
 def effect(target, X, a: int, y: int) -> tuple[float, float, float]:
     """Effect of the manipulated factor a on y: estimate, standard error, p-value.
 
     A regression of y on all manipulated factors. Because they were set at random, hidden
-    common causes do not bias it.
+    common causes do not bias it. Plots without a value of y (NaN) are left out.
     """
+    X = _measured(X, target, y)
     Z = np.column_stack([np.ones(len(X)), X[:, list(target)]])
+    df = len(X) - Z.shape[1]
+    if df < 1 or np.linalg.matrix_rank(Z) < Z.shape[1]:
+        raise ValueError(f"too few plots with a value of variable {y} for {len(target)} factors")
     G = np.linalg.inv(Z.T @ Z)
     b = G @ Z.T @ X[:, y]
-    df = len(X) - Z.shape[1]
     s2 = ((X[:, y] - Z @ b) ** 2).sum() / df
     j = 1 + list(target).index(a)
     se = sqrt(s2 * G[j, j])
@@ -97,6 +108,7 @@ def fit_linear(experiments, allowed=None) -> np.ndarray:
     With the factors I set, the effect of a in I on y outside I is t(a, y) = B[a, y] plus the sum
     of t(a, u) B[u, y] over all u outside I. These equations are linear in B and hold with hidden
     common causes (Hyttinen, Eberhardt and Hoyer 2012). allowed: matrix of possible arrows.
+    Missing measurements (NaN) are left out, variable by variable.
     """
     p = experiments[0][1].shape[1]
     ok = ~np.eye(p, dtype=bool) if allowed is None else np.asarray(allowed, bool)
@@ -104,9 +116,15 @@ def fit_linear(experiments, allowed=None) -> np.ndarray:
     fits = []
     for t, X in experiments:
         t = list(t)
-        Z = np.column_stack([np.ones(len(X)), X[:, t]])
-        effects = np.linalg.lstsq(Z, X, rcond=None)[0][1:]
-        fits.append((t, [u for u in range(p) if u not in t], effects, len(X)))
+        free = [u for u in range(p) if u not in t]
+        effects, n = np.zeros((len(t), p)), np.zeros(p)
+        for u in free:
+            Y = _measured(X, t, u)
+            Z = np.column_stack([np.ones(len(Y)), Y[:, t]])
+            if np.linalg.matrix_rank(Z) < Z.shape[1]:
+                raise ValueError(f"too few plots with a value of variable {u}")
+            effects[:, u], n[u] = np.linalg.lstsq(Z, Y[:, u], rcond=None)[0][1:], len(Y)
+        fits.append((t, free, effects, n))
     for y in range(p):
         causes = np.where(ok[:, y])[0]
         rows, right = [], []
@@ -119,8 +137,8 @@ def fit_linear(experiments, allowed=None) -> np.ndarray:
                 for u in free:
                     if u != y:
                         row[u] += effects[i, u]
-                rows.append(row * sqrt(n))
-                right.append(effects[i, y] * sqrt(n))
+                rows.append(row * sqrt(n[y]))
+                right.append(effects[i, y] * sqrt(n[y]))
         if not len(causes):
             continue
         A = np.array(rows)[:, causes] if rows else np.zeros((0, len(causes)))
